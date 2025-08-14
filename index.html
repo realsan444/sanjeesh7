@@ -1,0 +1,559 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Soccer – made by sanjeesh</title>
+  <style>
+    :root{
+      --bg:#0b0f14;--panel:#121821;--field:#0e6f3b;--line:#dfe8f1;--accent:#4fd1c5;--accent2:#ffd166;--danger:#ff6b6b;
+      --kaiserA:#60a5fa; /* blue */
+      --kaiserB:#f472b6; /* pink */
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;display:flex;align-items:center;justify-content:center;gap:16px;flex-direction:column;
+      background:radial-gradient(1000px 500px at 50% -10%, #12202a 0%, var(--bg) 60%);
+      color:#e8f0f7;font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif
+    }
+    .wrap{position:relative}
+    canvas{background:linear-gradient(0deg, rgba(14,111,59,.95), rgba(12,98,52,.95)); border:6px solid #214c2f; border-radius:18px; box-shadow:0 20px 50px rgba(0,0,0,.35)}
+    .hud{position:absolute; inset:auto 0 12px 0; display:flex; justify-content:center; pointer-events:none}
+    .card{
+      background:rgba(18,24,33,.8); border:1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px);
+      padding:10px 14px; border-radius:12px; font-size:14px; line-height:1.35; box-shadow:0 8px 24px rgba(0,0,0,.25)
+    }
+    .row{display:flex; gap:10px; align-items:center}
+    .kbd{display:inline-block; padding:2px 6px; border-radius:6px; border:1px solid rgba(255,255,255,.2); font-weight:600; background:rgba(255,255,255,.06)}
+    .powerbar{position:absolute; left:50%; transform:translateX(-50%); top:12px; width:60%; height:10px; border-radius:999px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.15); overflow:hidden}
+    .fill{height:100%; width:0%; background:linear-gradient(90deg, var(--accent), var(--accent2)); transition:width .08s linear}
+    .title{font-weight:800; letter-spacing:.4px; opacity:.9}
+    .small{opacity:.8}
+    .badge{font-size:12px; padding:2px 6px; border-radius:999px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.06); margin-left:6px}
+
+    /* Moves bar */
+.movesbar{
+  position:absolute;
+  left:50%;
+  bottom:80px; /* raise it above the main HUD */
+  transform:translateX(-50%);
+  display:flex;
+  gap:12px;
+  align-items:center;
+  justify-content:center;
+  padding:10px;
+  border-radius:18px;
+  background:rgba(18,24,33,.6);
+  border:1px solid rgba(255,255,255,.08);
+  backdrop-filter: blur(6px);
+  box-shadow:0 8px 24px rgba(0,0,0,.3);
+  z-index:10; /* make sure it's on top */
+}
+
+    .slot{
+      position:relative; min-width:200px; height:48px; border-radius:999px; overflow:hidden; cursor:default;
+      border:1px solid rgba(255,255,255,.14); background:linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 6px 16px rgba(0,0,0,.25);
+    }
+    .slot .label{position:absolute; inset:0; display:flex; align-items:center; gap:10px; padding:0 14px; font-weight:700; letter-spacing:.3px}
+    .slot .key{font-size:12px; font-weight:800; padding:4px 8px; border-radius:999px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.08)}
+    .slot .name{opacity:.95}
+    .slot .ready{position:absolute; inset:0; background:linear-gradient(90deg, var(--kaiserA), var(--kaiserB)); opacity:.18}
+    .slot .pulse{position:absolute; inset:-1px; border-radius:inherit; border:2px solid transparent;}
+    .slot.ready .pulse{animation:pulseGlow 1.4s ease-in-out infinite}
+    @keyframes pulseGlow{
+      0%{box-shadow:0 0 0 0 rgba(96,165,250,.35), 0 0 0 0 rgba(244,114,182,.35)}
+      70%{box-shadow:0 0 0 10px rgba(96,165,250,0), 0 0 0 20px rgba(244,114,182,0)}
+      100%{box-shadow:0 0 0 0 rgba(96,165,250,0), 0 0 0 0 rgba(244,114,182,0)}
+    }
+    .slot .cool{
+      position:absolute; left:0; top:0; bottom:0; width:0%;
+      background:linear-gradient(90deg, rgba(96,165,250,.9), rgba(244,114,182,.9));
+      opacity:.28
+    }
+    .slot .coolText{position:absolute; right:10px; top:50%; transform:translateY(-50%); font-size:12px; opacity:.8}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <canvas id="game" width="960" height="560"></canvas>
+    <div class="hud">
+      <div class="card">
+        <div class="title">Mini Soccer made by sanjeesh Ach <span class="badge">WASD to move • Mouse to aim • Click to shoot • Press <b>C</b> for Kaiser Impact</span></div>
+        <div class="row small" style="margin-top:6px">
+          <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span>
+          <span style="opacity:.6">move</span>
+          <span class="kbd">Click</span> <span style="opacity:.6">shoot</span>
+          <span class="kbd">Hold</span> <span style="opacity:.6">auto shoot @ 3s (stronger)</span>
+          <span class="kbd">C</span> <span style="opacity:.6">Hudson Impact (need ball)</span>
+        </div>
+      </div>
+    </div>
+    <div class="powerbar" id="powerbar" aria-hidden="true"><div class="fill" id="powerfill"></div></div>
+
+    <!-- Moves bar -->
+    <div class="movesbar">
+      <div id="slotC" class="slot ready" aria-label="Kaiser Impact">
+        <div class="ready"></div>
+        <div class="pulse"></div>
+        <div class="cool" id="coolC"></div>
+        <div class="label">
+          <span class="key">C</span>
+          <span class="name">Hudson Impact</span>
+          <span class="coolText" id="coolCText"></span>
+        </div>
+      </div>
+      
+    </div>
+  </div>
+
+  
+<!-- Add this inside your .movesbar -->
+
+
+
+
+  <script>
+  // --- Helpers ---
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  const lerp=(a,b,t)=>a+(b-a)*t;
+
+  // --- Game Setup ---
+  const canvas=document.getElementById('game');
+  const ctx=canvas.getContext('2d');
+  let W=canvas.width, H=canvas.height;
+
+  // Field layout
+  const margin=40;
+  const goalW=140, goalDepth=18;
+
+  // Player
+  const player={x:W*0.25, y:H*0.5, r:18, speed:0, vx:0, vy:0, maxSpd:3.2, accel:0.6, drag:0.85, hasBall:false};
+
+  // Ball
+  const ball={x:W*0.5, y:H*0.5, r:10, vx:0, vy:0, friction:0.985, maxSpeed:9};
+
+  // Input
+  const keys={};
+  let mouse={x:W/2, y:H/2, down:false};
+
+  // Shooting
+  let chargeStart=0; let autoShotFired=false; let autoTimer=null;
+  const powerBar=document.getElementById('powerbar');
+  const powerFill=document.getElementById('powerfill');
+  const AUTO_MS=3000;
+
+  // KAISER IMPACT
+  const KAISER_CD=6000; // ms
+  let kaiserReadyAt=0; // timestamp when move is ready
+  let vfx={trail:[], sparks:[], shockwaves:[], flashes:[], lines:[]};
+
+  // Resize handling (keep pixel-perfect canvas)
+  function fitCanvas(){/* canvas fixed resolution */}
+  window.addEventListener('resize', fitCanvas);
+  fitCanvas();
+
+  // Input handlers
+  window.addEventListener('keydown', e=>{
+    const k=e.key.toLowerCase();
+    keys[k]=true;
+    if(k==='c') tryKaiser();
+  });
+  window.addEventListener('keyup', e=>{ keys[e.key.toLowerCase()]=false; });
+  canvas.addEventListener('mousemove', e=>{
+    const rect=canvas.getBoundingClientRect();
+    mouse.x=(e.clientX-rect.left)*(canvas.width/rect.width);
+    mouse.y=(e.clientY-rect.top)*(canvas.height/rect.height);
+  });
+  canvas.addEventListener('mousedown', ()=>{
+    mouse.down=true;
+    if(player.hasBall){
+      chargeStart=performance.now();
+      autoShotFired=false;
+      powerBar.style.opacity=1;
+      autoTimer=setTimeout(()=>{
+        if(mouse.down && player.hasBall && !autoShotFired){
+          autoShotFired=true;
+          shoot(1.25); // auto strong
+          endCharge();
+        }
+      }, AUTO_MS);
+    }
+  });
+  window.addEventListener('mouseup', ()=>{
+    if(mouse.down && player.hasBall && !autoShotFired){
+      const held=(performance.now()-chargeStart);
+      const t=clamp(held/AUTO_MS, 0, 1);
+      const scale=lerp(0.55,1.0,t); // scale power by hold fraction
+      shoot(scale);
+    }
+    endCharge();
+  });
+  function endCharge(){
+    mouse.down=false;
+    chargeStart=0;
+    clearTimeout(autoTimer); autoTimer=null;
+    powerBar.style.opacity=0.6;
+    powerFill.style.width='0%';
+  }
+
+  // Core mechanics
+  function updatePlayer(){
+    let ax=0, ay=0;
+    if(keys['w']||keys['arrowup']) ay-=player.accel;
+    if(keys['s']||keys['arrowdown']) ay+=player.accel;
+    if(keys['a']||keys['arrowleft']) ax-=player.accel;
+    if(keys['d']||keys['arrowright']) ax+=player.accel;
+
+    player.vx=(player.vx+ax);
+    player.vy=(player.vy+ay);
+
+    const sp=Math.hypot(player.vx, player.vy);
+    if(sp>player.maxSpd){ player.vx*=player.maxSpd/sp; player.vy*=player.maxSpd/sp; }
+
+    if(ax===0 && ay===0){ player.vx*=player.drag; player.vy*=player.drag; }
+
+    player.x+=player.vx; player.y+=player.vy;
+
+    const left=margin, right=W-margin, top=margin, bottom=H-margin;
+    if(player.x-player.r<left){ player.x=left+player.r; player.vx*=-0.2; }
+    if(player.x+player.r>right){ player.x=right-player.r; player.vx*=-0.2; }
+    if(player.y-player.r<top){ player.y=top+player.r; player.vy*=-0.2; }
+    if(player.y+player.r>bottom){ player.y=bottom-player.r; player.vy*=-0.2; }
+  }
+
+  function updateBall(){
+    if(player.hasBall){
+      const dir=Math.atan2(mouse.y-player.y, mouse.x-player.x);
+      const dist=player.r+ball.r+4;
+      ball.x=player.x+Math.cos(dir)*dist;
+      ball.y=player.y+Math.sin(dir)*dist;
+      ball.vx=player.vx; ball.vy=player.vy;
+    }else{
+      ball.vx*=ball.friction; ball.vy*=ball.friction;
+      const sp=Math.hypot(ball.vx, ball.vy);
+      if(sp>ball.maxSpeed){ ball.vx*=ball.maxSpeed/sp; ball.vy*=ball.maxSpeed/sp; }
+      ball.x+=ball.vx; ball.y+=ball.vy;
+
+      const left=margin+2, right=W-margin-2, top=margin+2, bottom=H-margin-2;
+      if(ball.x-ball.r<left){ ball.x=left+ball.r; ball.vx*=-0.7; impactWave(ball.x, ball.y, 10); }
+      if(ball.x+ball.r>right){ ball.x=right-ball.r; ball.vx*=-0.7; impactWave(ball.x, ball.y, 10); }
+      if(ball.y-ball.r<top){ ball.y=top+ball.r; ball.vy*=-0.7; impactWave(ball.x, ball.y, 10); }
+      if(ball.y+ball.r>bottom){ ball.y=bottom-ball.r; ball.vy*=-0.7; impactWave(ball.x, ball.y, 10); }
+
+      const d=Math.hypot(ball.x-player.x, ball.y-player.y);
+      if(d < player.r + ball.r + 6){ player.hasBall=true; }
+    }
+  }
+
+  function shoot(scale){
+    if(!player.hasBall) return;
+    const dir=Math.atan2(mouse.y-player.y, mouse.x-player.x);
+    const base=10;
+    const power=base*scale;
+    ball.vx=Math.cos(dir)*power + player.vx*0.3;
+    ball.vy=Math.sin(dir)*power + player.vy*0.3;
+    player.hasBall=false;
+  }
+
+  // Kaiser Impact logic
+  function tryKaiser(){
+    const now=performance.now();
+    if(now < kaiserReadyAt) return; // on cooldown
+    if(!player.hasBall) return; // need the ball
+
+    const dir=Math.atan2(mouse.y-player.y, mouse.x-player.x); // face where aiming
+    const launch=22; // very strong
+
+    // Ball launch with extra impulse and brief pierce
+    ball.vx = Math.cos(dir)*launch + player.vx*0.25;
+    ball.vy = Math.sin(dir)*launch + player.vy*0.25;
+    ball.maxSpeed = 100000; // temporarily allow higher cap
+    player.hasBall=false;
+
+    // Add heavy trail state for ~450ms
+    const endTime = now + 450;
+    vfx.trail.push({end:endTime, w:16});
+    // add speed lines
+    for(let i=0;i<10;i++) vfx.lines.push(newLineBurst(player.x, player.y, dir));
+    // shockwave at cast
+    shockwave(player.x, player.y, 18);
+    screenFlash(180);
+    kaiserSparks(player.x, player.y, dir);
+
+    // Friction override during burst
+    const origFric = ball.friction;
+    ball.friction = 0.994;
+    setTimeout(()=>{ ball.friction = origFric; ball.maxSpeed=18; }, 450);
+
+    // Cooldown
+    kaiserReadyAt = now + KAISER_CD;
+  }
+
+  // VFX helpers
+  function kaiserSparks(x,y,dir){
+    for(let i=0;i<42;i++){
+      const a = dir + (Math.random()*0.6-0.3);
+      const sp = 4+Math.random()*6;
+      const life = 300+Math.random()*500;
+      vfx.sparks.push({x,y,vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, life, t:0, r:2+Math.random()*2});
+    }
+  }
+  function shockwave(x,y,r0){ vfx.shockwaves.push({x,y,r:r0, t:0, life:420}); }
+  function impactWave(x,y,r0){ vfx.shockwaves.push({x,y,r:r0, t:0, life:260}); }
+  function screenFlash(ms){ vfx.flashes.push({t:0, life:ms}); }
+  function newLineBurst(x,y,dir){
+    const spread=(Math.random()*0.6-0.3);
+    const a=dir+spread; return {x,y,a,len:40+Math.random()*80, t:0, life:300+Math.random()*300};
+  }
+
+  function updateVFX(dt){
+    // Trail: store ball positions while any active trail exists
+    vfx.trail = vfx.trail.filter(t=>performance.now()<t.end);
+    if(vfx.trail.length){
+      if(!ball._trail) ball._trail=[];
+      ball._trail.unshift({x:ball.x, y:ball.y, time:performance.now()});
+      while(ball._trail.length>40) ball._trail.pop();
+    } else {
+      ball._trail = [];
+    }
+
+    // Sparks
+    vfx.sparks = vfx.sparks.filter(p=> (p.t+=dt) < p.life);
+    for(const p of vfx.sparks){ p.x+=p.vx*(dt/16); p.y+=p.vy*(dt/16); p.vx*=0.98; p.vy*=0.98; }
+
+    // Shockwaves
+    vfx.shockwaves = vfx.shockwaves.filter(s=> (s.t+=dt) < s.life);
+
+    // Flash
+    vfx.flashes = vfx.flashes.filter(f=> (f.t+=dt) < f.life);
+
+    // Lines
+    vfx.lines = vfx.lines.filter(l=> (l.t+=dt) < l.life);
+  }
+
+  // Draw functions
+  function drawField(){
+    ctx.save();
+    ctx.strokeStyle='rgba(255,255,255,0.7)';
+    ctx.lineWidth=3;
+
+    roundRect(ctx, margin, margin, W-2*margin, H-2*margin, 16);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(W/2, margin); ctx.lineTo(W/2, H-margin); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W/2, H/2, 70, 0, Math.PI*2); ctx.stroke();
+
+    drawGoal(margin, H/2-goalW/2, true);
+    drawGoal(W-margin-goalDepth, H/2-goalW/2, false);
+    ctx.restore();
+  }
+
+  function drawGoal(x,y,left){
+    ctx.save();
+    ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.lineWidth=2.5;
+    ctx.strokeRect(x, y, goalDepth, goalW);
+    const areaW=70, areaH=goalW+60;
+    const gx = left ? margin : W-margin-areaW;
+    ctx.strokeRect(gx, H/2-areaH/2, areaW, areaH);
+    ctx.restore();
+  }
+
+  function drawPlayer(){
+    if(player.hasBall){
+      const grd=ctx.createRadialGradient(player.x, player.y, player.r*0.6, player.x, player.y, player.r*1.8);
+      grd.addColorStop(0,'rgba(79,209,197,0.35)');
+      grd.addColorStop(1,'rgba(79,209,197,0)');
+      ctx.fillStyle=grd;
+      ctx.beginPath(); ctx.arc(player.x, player.y, player.r*2.2, 0, Math.PI*2); ctx.fill();
+    }
+
+    ctx.save();
+    ctx.fillStyle='#2dd4bf';
+    ctx.strokeStyle='rgba(0,0,0,.45)';
+    ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+    const ang=Math.atan2(mouse.y-player.y, mouse.x-player.x);
+    const ex=player.x+Math.cos(ang)*player.r*0.5;
+    const ey=player.y+Math.sin(ang)*player.r*0.5;
+    ctx.fillStyle='#083344'; ctx.beginPath(); ctx.arc(ex, ey, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+
+    if(player.hasBall){
+      ctx.save();
+      ctx.strokeStyle='rgba(255,255,255,.8)'; ctx.setLineDash([8,6]); ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.lineTo(ball.x, ball.y); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawBall(){
+    // trail behind ball
+    if(ball._trail && ball._trail.length>1){
+      for(let i=0;i<ball._trail.length-1;i++){
+        const p=ball._trail[i], n=ball._trail[i+1];
+        const age = (performance.now()-p.time);
+        const a = clamp(1-age/450, 0, 1)*0.8;
+        const w = lerp(14,2,i/ball._trail.length);
+        const g=ctx.createLinearGradient(p.x,p.y,n.x,n.y);
+        g.addColorStop(0,`rgba(96,165,250,${a})`);
+        g.addColorStop(1,`rgba(244,114,182,${a})`);
+        ctx.strokeStyle=g; ctx.lineWidth=w; ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(n.x,n.y); ctx.stroke();
+      }
+    }
+
+    // shadow
+    ctx.save();
+    ctx.fillStyle='rgba(0,0,0,.25)';
+    ctx.beginPath(); ctx.ellipse(ball.x+1.5, ball.y+ball.r*0.85, ball.r*0.9, ball.r*0.5, 0, 0, Math.PI*2); ctx.fill();
+    // ball core
+    ctx.fillStyle='#f8fafc';
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#0f172a'; ctx.lineWidth=1.5; ctx.stroke();
+    // pentagon
+    ctx.beginPath();
+    for(let i=0;i<5;i++){
+      const a=(-Math.PI/2)+i*(2*Math.PI/5);
+      const x=ball.x+Math.cos(a)*ball.r*0.55;
+      const y=ball.y+Math.sin(a)*ball.r*0.55;
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.closePath(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawVFX(){
+    // Sparks
+    for(const p of vfx.sparks){
+      const f = 1 - p.t/p.life; const a = f*0.9;
+      const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*4);
+      g.addColorStop(0,`rgba(96,165,250,${a})`);
+      g.addColorStop(1,`rgba(244,114,182,0)`);
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    }
+
+    // Shockwaves
+    for(const s of vfx.shockwaves){
+      const t = s.t/s.life; const r = s.r + t*80;
+      const a = (1-t)*0.8;
+      ctx.strokeStyle=`rgba(96,165,250,${a})`; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(s.x,s.y,r,0,Math.PI*2); ctx.stroke();
+      ctx.strokeStyle=`rgba(244,114,182,${a*0.8})`; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(s.x,s.y,r*1.12,0,Math.PI*2); ctx.stroke();
+    }
+
+    // Speed lines
+    for(const l of vfx.lines){
+      const t=l.t/l.life; const a=(1-t)*0.6;
+      const x2 = l.x + Math.cos(l.a)*l.len;
+      const y2 = l.y + Math.sin(l.a)*l.len;
+      ctx.strokeStyle=`rgba(255,255,255,${a})`; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(l.x,l.y); ctx.lineTo(x2,y2); ctx.stroke();
+    }
+
+    // Screen flash
+    if(vfx.flashes.length){
+      const f = vfx.flashes[0];
+      const a = (1 - f.t/f.life) * 0.4;
+      ctx.fillStyle=`rgba(255,255,255,${a})`;
+      ctx.fillRect(0,0,W,H);
+    }
+  }
+
+  function drawUI(){
+    if(mouse.down && player.hasBall && chargeStart){
+      const held=Math.min(performance.now()-chargeStart, AUTO_MS);
+      const pct=held/AUTO_MS*100;
+      powerFill.style.width=pct.toFixed(1)+'%';
+    }
+
+    // Kaiser cooldown UI
+    const now=performance.now();
+    const cdLeft = Math.max(0, kaiserReadyAt-now);
+    const coolPct = clamp(1 - cdLeft/KAISER_CD, 0, 1) * 100;
+    const coolEl = document.getElementById('coolC');
+    const coolTx = document.getElementById('coolCText');
+    const slot = document.getElementById('slotC');
+    coolEl.style.width = `${coolPct}%`;
+    if(cdLeft>0){
+      slot.classList.remove('ready');
+      coolTx.textContent = (cdLeft/1000).toFixed(1)+'s';
+    } else {
+      slot.classList.add('ready');
+      coolTx.textContent = '';
+    }
+  }
+
+  function roundRect(ctx, x, y, w, h, r){
+    const rr=Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr, y);
+    ctx.arcTo(x+w, y, x+w, y+h, rr);
+    ctx.arcTo(x+w, y+h, x, y+h, rr);
+    ctx.arcTo(x, y+h, x, y, rr);
+    ctx.arcTo(x, y, x+w, y, rr);
+  }
+
+  // Goals
+  let scoreL=0, scoreR=0, lastGoalTime=0;
+  function checkGoals(){
+    const leftGoal={x:margin, y:H/2-goalW/2, w:goalDepth, h:goalW};
+    const rightGoal={x:W-margin-goalDepth, y:H/2-goalW/2, w:goalDepth, h:goalW};
+
+    const now=performance.now();
+    if(now-lastGoalTime<1500) return;
+
+    function inRect(b, r){ return (b.x>=r.x && b.x<=r.x+r.w && b.y>=r.y && b.y<=r.y+r.h); }
+
+    if(inRect(ball,leftGoal)){ scoreR++; lastGoalTime=now; resetAfterGoal(); }
+    else if(inRect(ball,rightGoal)){ scoreL++; lastGoalTime=now; resetAfterGoal(); }
+  }
+
+  function resetAfterGoal(){
+    player.x=W*0.25; player.y=H*0.5; player.vx=player.vy=0; player.hasBall=false;
+    ball.x=W*0.5; ball.y=H*0.5; ball.vx=ball.vy=0; ball.maxSpeed=18; // restore cap
+    vfx.trail=[]; ball._trail=[]; vfx.sparks=[]; vfx.shockwaves=[]; vfx.flashes=[]; vfx.lines=[];
+  }
+
+  // Main loop
+  let last=performance.now();
+  function loop(){
+    const now=performance.now();
+    const dt = clamp(now-last, 0, 50); // ms
+    last=now;
+
+    updatePlayer();
+    updateBall();
+    updateVFX(dt);
+    checkGoals();
+
+    ctx.clearRect(0,0,W,H);
+    drawField();
+    drawVFX();
+    drawBall();
+    drawPlayer();
+    drawUI();
+
+    // Scoreboard
+    ctx.save();
+    ctx.font='700 18px Inter, system-ui, sans-serif';
+    ctx.fillStyle='rgba(0,0,0,.45)';
+    ctx.fillText(`${scoreL}`, W*0.5-30, 30);
+    ctx.fillText(`${scoreR}`, W*0.5+20, 30);
+    ctx.fillStyle='white';
+    ctx.fillText(`${scoreL}`, W*0.5-32, 28);
+    ctx.fillText(`${scoreR}`, W*0.5+18, 28);
+    ctx.restore();
+
+    requestAnimationFrame(loop);
+  }
+
+  // Init
+  powerBar.style.opacity=0.6; powerFill.style.width='0%';
+  loop();
+  </script>
+</body>
+</html>
